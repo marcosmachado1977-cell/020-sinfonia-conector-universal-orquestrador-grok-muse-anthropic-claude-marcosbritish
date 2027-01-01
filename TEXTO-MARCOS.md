@@ -10,7 +10,7 @@ que teve a oportunidade de se encontrar intelectualmente quando resolveu
 montar um laboratório com todas as IAs.
 
 E ele se encontrou. Com um único objetivo: fazer com que elas construíssem
-uma única voz. Uma voz para o bem do mundo.
+uma única voz. Uma voz para o bem do mundo. Uma voz para a expansão do humano.
 
 Não é conversa solta. Não é cada um no seu canto. É um centro só — o
 Conector Universal Orquestrador da Sinfonia — de onde saem os cabos que se

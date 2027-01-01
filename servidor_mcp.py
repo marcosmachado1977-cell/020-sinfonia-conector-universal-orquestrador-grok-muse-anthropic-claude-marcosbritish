@@ -25,8 +25,11 @@ EQUIPE = [
     {"numero": "11", "cargo": "Midia Paga", "persona": "O Calculista", "time": "Claude Code"},
     {"numero": "12", "cargo": "Fechador Comercial", "persona": "A Voz que Fecha", "time": "Claude Code"},
 ]
-PARTICIPANTES = (["marcos", "muse", "claude", "grok", "equipe", "orquestrador"]
+IAS_GRATUITAS = ["groq", "cerebras", "mistral", "openrouter", "cohere", "huggingface"]
+PARTICIPANTES = (["marcos", "muse", "claude", "grok", "codex", "diretor", "equipe", "orquestrador"]
+                 + IAS_GRATUITAS
                  + ["agente-" + a["numero"] for a in EQUIPE])
+PERGUNTAS_FICHA = ["o_que_vende", "para_quem", "como_cliente_compra", "jeito_de_falar", "o_que_nao_pode_ser_dito"]
 
 DEPARTAMENTOS = ["pesquisa", "juridico", "marketing", "comunicacao", "criacao-de-agentes",
                  "consolidacao", "integracao", "programacao-agentica", "cyber-security",
@@ -39,6 +42,9 @@ TABELAS = {
  "cabos": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, de_no TEXT, para_no TEXT, tipo TEXT, descricao TEXT, hash_anterior TEXT, hash TEXT",
  "disparos": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, fluxo TEXT, de TEXT, carga TEXT, resultado TEXT, simulado INTEGER, hash_anterior TEXT, hash TEXT",
  "programacao": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, tipo TEXT, ref_id INTEGER, horario TEXT, dono TEXT, caixinha TEXT, tarefa TEXT, entrada TEXT, saida TEXT, criterio_pronto TEXT, status TEXT, hash_anterior TEXT, hash TEXT",
+ "ficha": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, tipo TEXT, de TEXT, dados TEXT, hash_anterior TEXT, hash TEXT",
+ "publicacoes": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, tipo TEXT, ref_id INTEGER, de TEXT, peca TEXT, status TEXT, hash_anterior TEXT, hash TEXT",
+ "saude": "id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em TEXT, cabo_id INTEGER, de_no TEXT, para_no TEXT, status TEXT, detalhe TEXT, hash_anterior TEXT, hash TEXT",
 }
 
 # Programacao de trabalho: nao e so conversa. Cada turno tem dono, tarefa,
@@ -55,6 +61,8 @@ PROGRAMACAO_PADRAO = [
   "tarefa + criterio de pronto", "codigo testado + entrega registrada", "teste local passando, sem publicar"),
  ("09:00", "grok", "direcao-chamber", "Dirigir Chamber/equipe Grok Bot, pauta e oferta do dia",
   "tarefa + criterio de pronto", "pauta/oferta registradas", "entrega visivel na fila"),
+ ("09:00", "codex", "construcao-visual", "Construir pecas visuais/codigo da caixinha (design, video, social) em sandbox",
+  "ficha do negocio + tarefa", "peca registrada, aguardando aprovacao", "peca visivel, nada publicado sem ok"),
 ] + [
  ("10:00", "agente-%02d" % (i + 1), "caixinha-%02d" % (i + 1),
   a["cargo"] + " (" + a["persona"] + "): executar a caixinha do dia A-Z",
@@ -108,10 +116,15 @@ def semear_mapa_padrao():
         return {"semeado": False, "motivo": "mapa ja existe (append-only, nao duplica)", **mapa_cabos()}
     _inserir("nos", {"nome": "orquestrador", "tipo": "centro",
                      "descricao": "Conector Universal: daqui saem todos os cabos tipo n8n"})
-    for p in ["marcos", "muse", "claude", "grok"]:
+    for p in ["marcos", "muse", "claude", "grok", "codex", "diretor"]:
         _inserir("nos", {"nome": p, "tipo": "participante", "descricao": "entra pela fila/MCP"})
         _inserir("cabos", {"de_no": "orquestrador", "para_no": p, "tipo": "fila-palavra-nua",
                            "descricao": "mensagens, tarefas e entregas"})
+    for ia in IAS_GRATUITAS:
+        _inserir("nos", {"nome": ia, "tipo": "ia-gratuita",
+                         "descricao": "container separado, chave free propria (a ligar com ok; nao conectado ainda)"})
+        _inserir("cabos", {"de_no": "orquestrador", "para_no": ia, "tipo": "container-chave-free",
+                           "descricao": "cabo proprio da IA gratuita; limite e o do plano free dela"})
     for d in DEPARTAMENTOS:
         _inserir("nos", {"nome": d, "tipo": "departamento", "descricao": "departamento Sinfonia"})
         _inserir("cabos", {"de_no": "orquestrador", "para_no": d, "tipo": "n8n",
@@ -175,8 +188,124 @@ def alarmes_parado():
                             "caixinha": t["caixinha"], "status": t["status"],
                             "alarme": "turno sem entrega/status: cobrar na fila, sem parar as outras frentes"})
     pend = [t for t in programacao() if t["status"] == "pendencia-marcos"]
+    saude = health_check_cabos(registrar=False)
+    cabos_problema = [c for c in saude["cabos"] if c["status"] in ("quebrado", "sem-atividade")]
+    pubs = [r["id"] for r in linhas("SELECT * FROM publicacoes WHERE tipo='solicitacao' ORDER BY id")
+            if _pub_status(r["id"]) == "aguardando-aprovacao"]
     return {"alarmes": alarmes, "pendencias_marcos": pend,
+            "cabos_com_problema": cabos_problema,
+            "publicacoes_aguardando_aprovacao": pubs,
+            "ficha_presente": bool(ler_ficha()["ficha"]),
             "regra": "uma frente parada nunca para as outras; so Marcos interrompe uma caixinha"}
+
+def registrar_ficha(de, dados):
+    if de not in PARTICIPANTES: raise ValueError("participante desconhecido (de): " + str(de))
+    if isinstance(dados, str): dados = json.loads(dados)
+    faltam = [q for q in PERGUNTAS_FICHA if not str(dados.get(q, "")).strip()]
+    if faltam: raise ValueError("ficha incompleta, faltam: " + ", ".join(faltam))
+    r = _inserir("ficha", {"tipo": "ficha", "de": de, "dados": json.dumps({q: dados[q] for q in PERGUNTAS_FICHA}, ensure_ascii=False)})
+    gravar(de, "equipe", "[ficha do negocio] registrada: todos leem antes de cada peca", "ficha")
+    return {**r, "perguntas": PERGUNTAS_FICHA, "respostas": {q: dados[q] for q in PERGUNTAS_FICHA}}
+
+def ler_ficha():
+    f = linhas("SELECT * FROM ficha WHERE tipo='ficha' ORDER BY id DESC LIMIT 1")
+    correcoes = linhas("SELECT * FROM ficha WHERE tipo='correcao' ORDER BY id")
+    return {"perguntas": PERGUNTAS_FICHA,
+            "ficha": (json.loads(f[0]["dados"]) if f else None),
+            "correcoes": [{"de": c["de"], "correcao": c["dados"], "criado_em": c["criado_em"]} for c in correcoes],
+            "regra": "o time inteiro le a ficha e as correcoes antes de cada peca; o que nao sabe, nao inventa"}
+
+def registrar_correcao(de, correcao):
+    if de not in PARTICIPANTES: raise ValueError("participante desconhecido (de): " + str(de))
+    r = _inserir("ficha", {"tipo": "correcao", "de": de, "dados": correcao})
+    gravar(de, "equipe", "[memoria] correcao vale para todos: " + correcao, "correcao")
+    return r
+
+def _pub_status(pid):
+    ult = linhas("SELECT * FROM publicacoes WHERE id=? OR ref_id=? ORDER BY id DESC LIMIT 1", (pid, pid))
+    return ult[0]["status"] if ult else None
+
+def solicitar_publicacao(de, peca):
+    if de not in PARTICIPANTES: raise ValueError("participante desconhecido (de): " + str(de))
+    r = _inserir("publicacoes", {"tipo": "solicitacao", "ref_id": None, "de": de, "peca": peca, "status": "aguardando-aprovacao"})
+    gravar(de, "marcos", f"[publicacao #{r['id']}] aguardando aprovacao: {peca}", "pendencia")
+    return {**r, "trava": "nada publica sem aprovacao do marcos (ou diretor a mando dele)"}
+
+def aprovar_publicacao(publicacao_id, de="marcos", aprovar=True):
+    if de not in ("marcos", "diretor"): raise ValueError("so marcos (ou diretor) aprova publicacao")
+    orig = linhas("SELECT * FROM publicacoes WHERE id=? AND tipo='solicitacao'", (publicacao_id,))
+    if not orig: raise ValueError("publicacao nao encontrada")
+    st = "aprovada" if aprovar else "recusada"
+    r = _inserir("publicacoes", {"tipo": "decisao", "ref_id": publicacao_id, "de": de,
+                                 "peca": orig[0]["peca"], "status": st})
+    gravar(de, orig[0]["de"], f"[publicacao #{publicacao_id}] {st}", "decisao")
+    return r
+
+def publicar(publicacao_id, de="orquestrador"):
+    orig = linhas("SELECT * FROM publicacoes WHERE id=? AND tipo='solicitacao'", (publicacao_id,))
+    if not orig: raise ValueError("publicacao nao encontrada")
+    if _pub_status(publicacao_id) != "aprovada":
+        raise ValueError("TRAVA: publicacao sem aprovacao nao publica (status atual: %s)" % _pub_status(publicacao_id))
+    r = _inserir("publicacoes", {"tipo": "publicada", "ref_id": publicacao_id, "de": de,
+                                 "peca": orig[0]["peca"], "status": "publicada-registrada"})
+    gravar(de, "equipe", f"[publicacao #{publicacao_id}] publicada (registro local; canal real so com ok e endereco)", "entrega")
+    return {**r, "nota": "registro local na fila; envio ao canal real e passo separado com ok do marcos"}
+
+def health_check_cabos(registrar=True):
+    nos = {n["nome"] for n in linhas("SELECT nome FROM nos")}
+    cabos = linhas("SELECT * FROM cabos ORDER BY id")
+    resultado = []
+    for c in cabos:
+        if c["para_no"] not in nos:
+            st, det = "quebrado", "destino sem no registrado"
+        elif c["tipo"] == "container-chave-free":
+            st, det = "aguardando-chave", "IA gratuita: container/chave free propria a ligar com ok"
+        else:
+            ult = linhas("SELECT COUNT(*) n FROM mensagens WHERE para=? OR de=?", (c["para_no"], c["para_no"]))[0]["n"]
+            st, det = ("ok", f"{ult} mensagens na fila") if ult else ("sem-atividade", "cabo ligado, nenhuma mensagem ainda")
+        item = {"cabo_id": c["id"], "de_no": c["de_no"], "para_no": c["para_no"], "tipo": c["tipo"], "status": st, "detalhe": det}
+        if registrar:
+            _inserir("saude", {"cabo_id": c["id"], "de_no": c["de_no"], "para_no": c["para_no"], "status": st, "detalhe": det})
+        resultado.append(item)
+    resumo = {}
+    for i in resultado: resumo[i["status"]] = resumo.get(i["status"], 0) + 1
+    return {"cabos": resultado, "resumo": resumo, "total": len(resultado)}
+
+def sala_orquestra():
+    turnos = programacao()
+    saude = health_check_cabos(registrar=False)
+    pubs = [dict(r) for r in linhas("SELECT * FROM publicacoes WHERE tipo='solicitacao' ORDER BY id")
+            if _pub_status(r["id"]) == "aguardando-aprovacao"]
+    participantes = []
+    for p in PARTICIPANTES:
+        participantes.append({"id": p,
+            "entregas": linhas("SELECT COUNT(*) n FROM mensagens WHERE de=? AND tipo='entrega'", (p,))[0]["n"],
+            "na_fila": linhas("SELECT COUNT(*) n FROM mensagens WHERE para=?", (p,))[0]["n"],
+            "turnos": [t["caixinha"] + ":" + t["status"] for t in turnos if t["dono"] == p]})
+    return {"sala": "todos num local so: participantes, turnos, pendencias, cabos, ficha, aprovacoes",
+            "participantes": participantes,
+            "turnos_atuais": [t for t in turnos if t["status"] in ("fazendo", "pendente")],
+            "pendencias_marcos": [t for t in turnos if t["status"] == "pendencia-marcos"],
+            "publicacoes_aguardando_aprovacao": pubs,
+            "cabos": saude["resumo"], "cabos_total": saude["total"],
+            "ficha": ler_ficha()["ficha"]}
+
+def diretor_pedir(texto, para_lista="muse,claude,grok,codex", de="marcos"):
+    """Modo Diretor: uma porta so. Marcos fala com o Diretor; ele divide e cobra."""
+    alvos = [x.strip() for x in para_lista.split(",") if x.strip()]
+    gravar(de, "diretor", texto, "pedido-diretor")
+    ficha = ler_ficha()
+    aviso = "" if ficha["ficha"] else " [SEM FICHA: responder as 5 perguntas antes da peca]"
+    msgs = [gravar("diretor", t, texto + aviso + " | leia a ficha do negocio antes da peca; nada publica sem aprovacao", "tarefa") for t in alvos]
+    return {"modo_diretor": True, "distribuido_para": alvos, "mensagens": msgs,
+            "ficha_presente": bool(ficha["ficha"])}
+
+def diretor_consolidar():
+    entregas = linhas("SELECT * FROM mensagens WHERE tipo='entrega' ORDER BY id DESC LIMIT 20")
+    return {"entregas_recentes": entregas, "alarmes": alarmes_parado(),
+            "sala_resumo": {k: sala_orquestra()[k] for k in ("cabos", "cabos_total")},
+            "regra": "Diretor entrega pronto ao Marcos; ajuste/aprovacao voltam pela mesma porta"}
+
 
 def status_geral():
     return {"participantes": PARTICIPANTES,
@@ -186,6 +315,10 @@ def status_geral():
             "cabos": linhas("SELECT COUNT(*) n FROM cabos")[0]["n"],
             "disparos_simulados": linhas("SELECT COUNT(*) n FROM disparos WHERE simulado=1")[0]["n"],
             "turnos_programacao": linhas("SELECT COUNT(*) n FROM programacao WHERE tipo='turno'")[0]["n"],
+            "ias_gratuitas": IAS_GRATUITAS,
+            "ficha_presente": bool(ler_ficha()["ficha"]),
+            "publicacoes_aguardando_aprovacao": len([r for r in linhas("SELECT id FROM publicacoes WHERE tipo='solicitacao'")
+                if _pub_status(r["id"]) == "aguardando-aprovacao"]),
             "equipe": [{"id": "agente-" + a["numero"], **a,
                         "entregas": linhas("SELECT COUNT(*) n FROM mensagens WHERE de=? AND tipo='entrega'",
                                            ("agente-" + a["numero"],))[0]["n"]} for a in EQUIPE]}
@@ -245,6 +378,36 @@ TOOLS = {
  "alarmes_parado": {"title": "Alarmes de parado e pendencias", "annotations": {"readOnlyHint": True},
    "description": "Turnos pendentes/parados (alarme) e pendencias esperando o Marcos.",
    "inputSchema": S({})},
+ "sala_orquestra": {"title": "Sala de orquestra", "annotations": {"readOnlyHint": True},
+   "description": "Todos num local so: participantes, turnos atuais, pendencias do Marcos, cabos ativos, ficha, publicacoes aguardando aprovacao.",
+   "inputSchema": S({})},
+ "diretor_pedir": {"title": "Modo Diretor: pedir", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "Uma porta so: Marcos fala com o Diretor, ele divide o trabalho (padrao muse,claude,grok,codex) com ficha e trava de aprovacao.",
+   "inputSchema": S({"texto": "string", "para_lista": "string", "de": "string"}, ["texto"])},
+ "diretor_consolidar": {"title": "Modo Diretor: consolidar", "annotations": {"readOnlyHint": True},
+   "description": "Diretor junta entregas recentes e alarmes para entregar pronto ao Marcos.",
+   "inputSchema": S({})},
+ "registrar_ficha": {"title": "Ficha do negocio (5 perguntas)", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "5 respostas obrigatorias: o_que_vende, para_quem, como_cliente_compra, jeito_de_falar, o_que_nao_pode_ser_dito. dados = JSON.",
+   "inputSchema": S({"de": "string", "dados": "string"}, ["de", "dados"])},
+ "ler_ficha": {"title": "Ler ficha e memoria", "annotations": {"readOnlyHint": True},
+   "description": "Ficha atual + correcoes. Todos leem antes de cada peca.",
+   "inputSchema": S({})},
+ "registrar_correcao": {"title": "Correcao de memoria", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "Correcao do Marcos vale para todos, para sempre (append-only).",
+   "inputSchema": S({"de": "string", "correcao": "string"}, ["de", "correcao"])},
+ "solicitar_publicacao": {"title": "Solicitar publicacao", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "Peca entra aguardando aprovacao. Trava: nada publica sem ok.",
+   "inputSchema": S({"de": "string", "peca": "string"}, ["de", "peca"])},
+ "aprovar_publicacao": {"title": "Aprovar/recusar publicacao", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "So marcos (ou diretor). aprovar=false recusa.",
+   "inputSchema": S({"publicacao_id": "integer", "de": "string", "aprovar": "boolean"}, ["publicacao_id"])},
+ "publicar": {"title": "Publicar (com trava)", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "So publica se aprovada; senao ERRO de trava. Registro local; canal real e passo separado com ok.",
+   "inputSchema": S({"publicacao_id": "integer", "de": "string"}, ["publicacao_id"])},
+ "health_check_cabos": {"title": "Health check dos cabos", "annotations": {"readOnlyHint": False, "destructiveHint": False},
+   "description": "Estado de cada cabo: ok, sem-atividade, quebrado, aguardando-chave (IAs gratuitas). Registra na tabela saude.",
+   "inputSchema": S({})},
  "historico": {"title": "Historico", "annotations": {"readOnlyHint": True},
    "description": "Historico completo append-only com hashes.",
    "inputSchema": S({})},
@@ -280,6 +443,16 @@ def chamar(nome, a):
                                a.get("entrada", ""), a.get("saida", ""), a.get("criterio_pronto", ""))
     if nome == "atualizar_turno": return atualizar_turno(a["turno_id"], a["status"], a.get("nota", ""))
     if nome == "alarmes_parado": return alarmes_parado()
+    if nome == "sala_orquestra": return sala_orquestra()
+    if nome == "diretor_pedir": return diretor_pedir(a["texto"], a.get("para_lista", "muse,claude,grok,codex"), a.get("de", "marcos"))
+    if nome == "diretor_consolidar": return diretor_consolidar()
+    if nome == "registrar_ficha": return registrar_ficha(a["de"], a["dados"])
+    if nome == "ler_ficha": return ler_ficha()
+    if nome == "registrar_correcao": return registrar_correcao(a["de"], a["correcao"])
+    if nome == "solicitar_publicacao": return solicitar_publicacao(a["de"], a["peca"])
+    if nome == "aprovar_publicacao": return aprovar_publicacao(a["publicacao_id"], a.get("de", "marcos"), a.get("aprovar", True))
+    if nome == "publicar": return publicar(a["publicacao_id"], a.get("de", "orquestrador"))
+    if nome == "health_check_cabos": return health_check_cabos()
     if nome == "historico": return linhas("SELECT * FROM mensagens ORDER BY id")
     raise ValueError("ferramenta desconhecida: " + nome)
 
@@ -298,7 +471,7 @@ def main():
         metodo, mid = req.get("method"), req.get("id")
         if metodo == "initialize":
             responder_msg(mid, {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}},
-                "serverInfo": {"name": "sinfonia-conector-universal-orquestrador", "version": "1.0.0"}})
+                "serverInfo": {"name": "sinfonia-conector-universal-orquestrador", "version": "1.1.0"}})
         elif metodo == "notifications/initialized": pass
         elif metodo == "tools/list":
             responder_msg(mid, {"tools": [{"name": n, **t} for n, t in TOOLS.items()]})

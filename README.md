@@ -10,7 +10,7 @@ que teve a oportunidade de se encontrar intelectualmente quando resolveu
 montar um laboratório com todas as IAs.
 
 E ele se encontrou. Com um único objetivo: fazer com que elas construíssem
-uma única voz. Uma voz para o bem do mundo.
+uma única voz. Uma voz para o bem do mundo. Uma voz para a expansão do humano.
 
 Não é conversa solta. Não é cada um no seu canto. É um centro só — o
 Conector Universal Orquestrador da Sinfonia — de onde saem os cabos que se
@@ -124,3 +124,41 @@ stdio, importar os workflows no n8n — só com ok do Marcos e quarentena de 48h
   repo existir, com verificação do que subiu.
 
 AI creation by Marcos British.
+
+---
+
+## Expansão 2027-01-01 (v1.1.0) — sala de orquestra
+
+Marcos pediu elaborar mais no coding. Entrou, testado sandbox:
+
+- **Codex + IAs gratuitas como nós com cabo próprio**: `codex` e `diretor`
+  na fila; Groq, Cerebras, Mistral, OpenRouter, Cohere e Hugging Face com
+  cabo `container-chave-free` cada uma (container separado, chave free
+  própria — a ligar com ok; **não conectadas ainda**, health check marca
+  `aguardando-chave`).
+- **Sala de orquestra** (`sala_orquestra`): todos num local só —
+  participantes com entregas/fila/turnos, turnos atuais, pendências do
+  Marcos, resumo dos cabos, ficha e publicações aguardando aprovação.
+- **Modo Diretor** (`diretor_pedir` / `diretor_consolidar`): uma porta só.
+  Marcos fala com o Diretor; ele divide para muse/claude/grok/codex com
+  aviso de ficha e trava, e consolida entregas + alarmes de volta.
+- **Ficha do negócio, 5 perguntas** (`registrar_ficha` / `ler_ficha` /
+  `registrar_correcao`): o que vende, para quem, como o cliente compra,
+  jeito de falar, o que não pode ser dito. Ficha incompleta é recusada.
+  Todos leem ficha + correções antes de cada peça; correção vale para
+  todos, para sempre (append-only).
+- **Trava de aprovação no código** (`solicitar_publicacao` /
+  `aprovar_publicacao` / `publicar`): peça nasce aguardando aprovação;
+  `publicar` sem aprovação (ou recusada) dá ERRO de trava. Só Marcos (ou
+  Diretor) aprova — agente não aprova a própria peça. Publicar aqui é
+  registro local na fila; canal real é passo separado, com ok.
+- **Health check dos cabos** (`health_check_cabos`): cada cabo classificado
+  `ok` / `sem-atividade` / `quebrado` / `aguardando-chave`, registrado na
+  tabela `saude` (append-only). `alarmes_parado` agora inclui cabos com
+  problema, publicações aguardando aprovação e se a ficha existe.
+- Programação ganhou turno do Codex (21 turnos). Ferramentas: **28**.
+  Testes: **61/61 OK** (`python3 testar_mcp.py`), incluindo UPDATE/DELETE
+  bloqueados nas 8 tabelas.
+
+Estado honesto: sandbox local, nada publicado nesta expansão, nenhum
+login/gasto/delete. Push desta versão só com aprovação do Marcos.
