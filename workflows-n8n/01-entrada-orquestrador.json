@@ -1,0 +1,142 @@
+{
+  "name": "Sinfonia 020 - Entrada Orquestrador (modelo)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sinfonia-orquestrador-entrada",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-entrada-orquestrador",
+      "name": "Webhook Entrada Orquestrador",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "de",
+              "name": "de",
+              "value": "={{ $json.body.de }}",
+              "type": "string"
+            },
+            {
+              "id": "para",
+              "name": "para",
+              "value": "={{ $json.body.para }}",
+              "type": "string"
+            },
+            {
+              "id": "texto",
+              "name": "texto",
+              "value": "={{ $json.body.texto }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "normalizar-palavra-nua",
+      "name": "Normalizar Palavra Nua",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SINFONIA_ORQUESTRADOR_URL }}",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "de",
+              "value": "={{ $json.de }}"
+            },
+            {
+              "name": "para",
+              "value": "={{ $json.para }}"
+            },
+            {
+              "name": "texto",
+              "value": "={{ $json.texto }}"
+            }
+          ]
+        }
+      },
+      "id": "gravar-na-fila-mcp",
+      "name": "Gravar na Fila MCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ok:true, centro:'orquestrador'}) }}"
+      },
+      "id": "responder",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Entrada Orquestrador": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Palavra Nua",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Palavra Nua": {
+      "main": [
+        [
+          {
+            "node": "Gravar na Fila MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar na Fila MCP": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "template": "Sinfonia modelo sem credenciais — AI creation by Marcos British"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "name": "Sinfonia 020 - Retorno e Alarme Programacao (modelo)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "cron-alarme-programacao",
+      "name": "Cron Alarme Programacao",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SINFONIA_ORQUESTRADOR_URL }}/alarmes"
+      },
+      "id": "consultar-alarmes-mcp",
+      "name": "Consultar Alarmes MCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "retorno",
+              "name": "retorno",
+              "value": "entrega/alarme volta ao orquestrador, palavra nua",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "retorno-ao-centro",
+      "name": "Retorno ao Centro",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Cron Alarme Programacao": {
+      "main": [
+        [
+          {
+            "node": "Consultar Alarmes MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Alarmes MCP": {
+      "main": [
+        [
+          {
+            "node": "Retorno ao Centro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "template": "Sinfonia modelo sem credenciais — AI creation by Marcos British"
+  }
+}

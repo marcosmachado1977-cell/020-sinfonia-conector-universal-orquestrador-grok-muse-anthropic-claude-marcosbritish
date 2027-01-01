@@ -1,0 +1,92 @@
+{
+  "name": "Sinfonia 020 - Distribuicao Departamentos (modelo)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sinfonia-distribuir",
+        "responseMode": "lastNode"
+      },
+      "id": "webhook-distribuir",
+      "name": "Webhook Distribuir",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const deps=[\"pesquisa\", \"juridico\", \"marketing\", \"comunicacao\", \"integracao\", \"chamber\", \"loja\", \"crm\"]; return deps.map(d=>({json:{departamento:d,tarefa:$input.first().json.body?.tarefa||''}}));"
+      },
+      "id": "expandir-departamentos",
+      "name": "Expandir Departamentos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SINFONIA_ORQUESTRADOR_URL }}",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "departamento",
+              "value": "={{ $json.departamento }}"
+            },
+            {
+              "name": "tarefa",
+              "value": "={{ $json.tarefa }}"
+            }
+          ]
+        }
+      },
+      "id": "cabo-para-departamento",
+      "name": "Cabo para Departamento",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Distribuir": {
+      "main": [
+        [
+          {
+            "node": "Expandir Departamentos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expandir Departamentos": {
+      "main": [
+        [
+          {
+            "node": "Cabo para Departamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "template": "Sinfonia modelo sem credenciais — AI creation by Marcos British"
+  }
+}
